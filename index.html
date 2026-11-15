@@ -163,12 +163,13 @@
        <p id="dash-welcome" class="text-slate-400 text-[10px] sm:text-xs font-medium truncate">Welcome back!</p>
       </div>
      </div>
-     <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+     <div class="flex items-center gap-2 sm:gap-3 shrink-0 overflow-x-auto no-scrollbar">
          <div id="admin-controls" class="hidden flex items-center gap-2 sm:gap-3">
-          <button id="btn-users" class="flex items-center gap-1 sm:gap-2 bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30 font-semibold px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl transition border border-indigo-500/30 smooth-button"> <i data-lucide="users" class="w-4 h-4"></i> <span class="hidden md:inline">Manage Users</span> </button>
-          <button id="btn-add" class="flex items-center gap-1 sm:gap-2 premium-gradient text-white font-semibold px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl transition smooth-button shadow-lg shadow-cyan-500/20"> <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden md:inline">Add Menu</span> </button>
+          <button id="btn-positions" class="flex items-center gap-1 sm:gap-2 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl transition border border-emerald-500/30 smooth-button shrink-0" title="Manage Positions"> <i data-lucide="briefcase" class="w-4 h-4"></i> <span class="hidden md:inline">Positions</span> </button>
+          <button id="btn-users" class="flex items-center gap-1 sm:gap-2 bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30 font-semibold px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl transition border border-indigo-500/30 smooth-button shrink-0" title="Manage Users"> <i data-lucide="users" class="w-4 h-4"></i> <span class="hidden md:inline">Users</span> </button>
+          <button id="btn-add" class="flex items-center gap-1 sm:gap-2 premium-gradient text-white font-semibold px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl transition smooth-button shadow-lg shadow-cyan-500/20 shrink-0"> <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden md:inline">Add Menu</span> </button>
          </div>
-         <button id="btn-logout" class="flex items-center gap-2 bg-slate-800/50 hover:bg-slate-700/50 text-slate-300 font-medium px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl transition border border-slate-700/30 smooth-button" title="Logout"> <i data-lucide="log-out" class="w-4 h-4"></i> <span class="hidden md:inline">Logout</span> </button>
+         <button id="btn-logout" class="flex items-center gap-2 bg-slate-800/50 hover:bg-slate-700/50 text-slate-300 font-medium px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl transition border border-slate-700/30 smooth-button shrink-0" title="Logout"> <i data-lucide="log-out" class="w-4 h-4"></i> <span class="hidden md:inline">Logout</span> </button>
      </div>
     </div>
    </header>
@@ -233,6 +234,27 @@
       <div class="flex gap-2 pt-2 shrink-0"><button type="submit" id="btn-submit" class="flex-1 premium-gradient text-white font-semibold py-3 rounded-xl transition smooth-button shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 text-sm sm:text-base"> <i data-lucide="check" class="w-4 h-4"></i> Save </button> <button type="button" id="btn-duplicate" class="hidden bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold py-3 px-4 rounded-xl transition border border-blue-500/30 smooth-button" title="Duplicate this menu"> <i data-lucide="copy" class="w-4 h-4"></i> </button> <button type="button" id="btn-delete" class="hidden bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold py-3 px-4 rounded-xl transition border border-red-500/30 smooth-button" title="Delete menu"> <i data-lucide="trash-2" class="w-4 h-4"></i> </button></div>
       <div id="form-msg" class="hidden text-center text-sm py-2 px-3 rounded-lg shrink-0"></div>
      </form>
+    </div>
+   </div>
+
+   <!-- Manage Positions Modal -->
+   <div id="positions-modal" class="hidden fixed inset-0 z-50 modal-overlay flex items-center justify-center p-4">
+    <div class="bg-slate-900 rounded-3xl w-full max-w-md glow-border slide-up flex flex-col max-h-[90vh]">
+     <div class="p-5 sm:p-6 border-b border-slate-700/40 flex items-center justify-between shrink-0">
+      <h2 class="text-white font-bold text-xl">Manage Positions</h2>
+      <button id="positions-modal-close" class="text-slate-400 hover:text-white transition hover:scale-110"><i data-lucide="x" class="w-5 h-5"></i></button>
+     </div>
+     <div class="p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
+      
+      <form id="position-form" class="flex gap-2">
+          <input id="p-new-name" type="text" required class="flex-1 bg-slate-800/50 border border-slate-700/50 rounded-xl px-4 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition" placeholder="New Position Name">
+          <button type="submit" id="btn-add-pos" class="bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 px-4 py-2 rounded-xl transition font-semibold border border-cyan-500/30 smooth-button">Add</button>
+      </form>
+      
+      <div id="positions-list" class="space-y-2 max-h-[400px] overflow-y-auto custom-scrollbar pr-2 mt-2">
+          <!-- Rendered via JS -->
+      </div>
+     </div>
     </div>
    </div>
 
@@ -423,12 +445,14 @@
   // ==========================================
   // STATE & VARIABLES
   // ==========================================
-  const POSITIONS_LIST = [
+  const DEFAULT_POSITIONS_LIST = [
       "General Manager", "Operation Manager", "Chief Pilot Rotary Wing",
        "Chief Pilot Fixed Wing", "Chief Flight Support", "Cabin Service",
        "FOO/HLO", "Maintenance Manager", "Chief Engineer", "Chief Inspector",
        "Captain", "First Officer", "Engineer", "POI", "Visitor"
   ];
+  let currentPositions = [];
+  let positionsSettingsDoc = null;
 
   let currentUser = null;
   let isAdmin = false;
@@ -446,7 +470,6 @@
   // MANAJEMEN HISTORY (EXIT TRAP & NAVIGATION)
   // ==========================================
   
-  // 1. Inisialisasi Stack History Dasar (Membuat jebakan di history)
   if (!history.state || !history.state.view) {
       history.replaceState({ view: 'app_base' }, '');
       history.pushState({ view: 'init' }, '');
@@ -460,7 +483,6 @@
               currentUser = userObj;
               isAdmin = currentUser.role === 'admin';
               
-              // Ganti state 'init' menjadi 'dashboard'
               history.replaceState({ view: 'dashboard' }, '');
               showAppDashboard();
               return true;
@@ -468,7 +490,6 @@
       }
       
       clearSession();
-      // Ganti state 'init' menjadi 'login'
       history.replaceState({ view: 'login' }, '');
       document.getElementById('loading-screen').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
@@ -476,48 +497,35 @@
       return false;
   }
 
-  function saveSession(userObj) {
-      localStorage.setItem('ecrew_session', JSON.stringify(userObj));
-  }
-
-  function clearSession() {
-      localStorage.removeItem('ecrew_session');
-      currentUser = null;
-      isAdmin = false;
-  }
+  function saveSession(userObj) { localStorage.setItem('ecrew_session', JSON.stringify(userObj)); }
+  function clearSession() { localStorage.removeItem('ecrew_session'); currentUser = null; isAdmin = false; }
 
   window.addEventListener('popstate', (e) => {
     const state = e.state || { view: 'app_base' };
     
-    // Pastikan semua modal tertutup saat menekan back
     document.getElementById('modal').classList.add('hidden');
     document.getElementById('users-modal').classList.add('hidden');
+    document.getElementById('positions-modal').classList.add('hidden');
     document.getElementById('edit-user-modal').classList.add('hidden');
     document.getElementById('restricted-modal').classList.add('hidden');
     document.getElementById('custom-confirm-modal').classList.add('hidden');
     userBeingEdited = null;
 
-    // EXIT TRAP LOGIC (Cegah Keluar Langsung)
     if (state.view === 'app_base') {
         if (currentUser) {
-            // Jika user login dan mencapai batas history, tahan dan tampilkan konfirmasi
-            if (allowAppExit) return; // Biarkan browser keluar jika sudah diizinkan
-            
+            if (allowAppExit) return; 
             document.getElementById('exit-modal').classList.remove('hidden');
-            history.pushState({ view: 'dashboard' }, ''); // Jebak kembali dengan state dashboard
+            history.pushState({ view: 'dashboard' }, ''); 
             currentView = 'dashboard';
             return;
         } else {
-            // Jika tidak login, biarkan browser bertindak normal (keluar aplikasi)
             return; 
         }
     } else {
-        // Jika menavigasi maju/mundur di dalam aplikasi, sembunyikan modal keluar
         document.getElementById('exit-modal').classList.add('hidden');
         allowAppExit = false; 
     }
 
-    // View Routing (Perpindahan Antarmuka)
     if (state.view === 'login') {
        currentView = 'login';
        document.getElementById('login-screen').classList.remove('hidden');
@@ -544,6 +552,8 @@
        }
     } else if (state.view === 'modal_users') {
         document.getElementById('users-modal').classList.remove('hidden');
+    } else if (state.view === 'modal_positions') {
+        document.getElementById('positions-modal').classList.remove('hidden');
     }
   });
 
@@ -551,14 +561,14 @@
   // UTILITIES & POPULATE
   // ==========================================
   function populatePositionDropdowns() {
-      const optionsHTML = POSITIONS_LIST.map(p => `<option value="${p}">${p}</option>`).join('');
+      const optionsHTML = currentPositions.map(p => `<option value="${p}">${p}</option>`).join('');
       if(document.getElementById('r-pos')) document.getElementById('r-pos').innerHTML = optionsHTML;
       if(document.getElementById('u-pos')) document.getElementById('u-pos').innerHTML = optionsHTML;
       if(document.getElementById('eu-pos')) document.getElementById('eu-pos').innerHTML = optionsHTML;
       
       const cbContainer = document.getElementById('access-checkbox-container');
       if(cbContainer) {
-          let cbHTML = POSITIONS_LIST.map(p => `
+          let cbHTML = currentPositions.map(p => `
             <label class="flex items-center gap-2 cursor-pointer group pl-2">
                 <input type="checkbox" value="${p}" class="access-cb access-cb-item w-4 h-4 rounded border-slate-600 text-cyan-500 focus:ring-cyan-500/50 bg-slate-700">
                 <span class="text-slate-300 text-sm group-hover:text-white transition">${p}</span>
@@ -587,8 +597,6 @@
       }
       itemCbs.forEach(cb => cb.checked = parsedArr.includes(cb.value));
   }
-
-  populatePositionDropdowns();
 
   function convertGoogleDriveUrl(url) {
     if (!url) return '';
@@ -632,6 +640,15 @@
       allRawData = data || [];
       localStorage.setItem('ecrew_data_cache', JSON.stringify(allRawData));
       
+      // Ambil Pengaturan Posisi Dinamis
+      positionsSettingsDoc = allRawData.find(d => d.parent_id === 'SYSTEM_SETTINGS' && d.name === 'POSITIONS');
+      if (positionsSettingsDoc) {
+          try { currentPositions = JSON.parse(positionsSettingsDoc.url); } catch(e) { currentPositions = DEFAULT_POSITIONS_LIST; }
+      } else {
+          currentPositions = DEFAULT_POSITIONS_LIST;
+      }
+      populatePositionDropdowns();
+
       allUsers = allRawData
         .filter(d => d.parent_id === 'SYSTEM_USER_RECORD')
         .map(d => {
@@ -649,10 +666,9 @@
           };
         });
         
-      allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD');
+      allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD' && d.parent_id !== 'SYSTEM_SETTINGS');
       isDataInitialized = true;
 
-      // Validasi Latar Belakang
       if (currentUser && currentUser.name !== 'Master Admin') {
           const dbUserValid = allUsers.find(u => u.email === currentUser.email && u.password === currentUser.password);
           if (dbUserValid) {
@@ -664,16 +680,14 @@
               if(currentUser.rank && currentUser.rank !== '-') titleTxt = `✈️ Welcome, ${currentUser.rank} ${currentUser.name}!`;
               document.getElementById('dash-welcome').textContent = isAdmin ? `🔐 Admin Panel - Welcome, ${currentUser.name}` : titleTxt;
           } else {
-              // Hanya paksa logout jika data benar-benar sudah di-load tapi user tidak ada
               if (allUsers.length > 0) doLogout();
               return;
           }
       }
       
-      if (document.getElementById('users-modal') && !document.getElementById('users-modal').classList.contains('hidden')) {
-        renderUsersList();
-      }
-      if(currentUser) renderMenus();
+      if (document.getElementById('users-modal') && !document.getElementById('users-modal').classList.contains('hidden')) renderUsersList();
+      if (document.getElementById('positions-modal') && !document.getElementById('positions-modal').classList.contains('hidden')) renderPositionsList();
+      if (currentUser) renderMenus();
     }
   };
 
@@ -683,12 +697,7 @@
       window.dataSdk._handler = handler;
       if (!currentUser) document.getElementById('loading-text').textContent = 'Menghubungkan ke Database...';
 
-      try {
-          await signInAnonymously(auth);
-      } catch (error) {
-          console.error("Auth Error:", error);
-          return;
-      }
+      try { await signInAnonymously(auth); } catch (error) { console.error("Auth Error:", error); return; }
 
       let menusData = []; let usersData = [];
       let menusLoaded = false; let usersLoaded = false;
@@ -715,9 +724,7 @@
       try {
           if (record.parent_id === 'SYSTEM_USER_RECORD') {
               const { parent_id, ...userData } = record; await addDoc(usersRef, userData);
-          } else {
-              await addDoc(menusRef, record);
-          }
+          } else { await addDoc(menusRef, record); }
           return { isOk: true };
       } catch (e) { return { isOk: false }; }
     },
@@ -726,12 +733,10 @@
       try {
           if (record.parent_id === 'SYSTEM_USER_RECORD') {
               const docRef = doc(db, "appUsers", record.__backendId);
-              const { parent_id, __backendId, ...updateData } = record;
-              await updateDoc(docRef, updateData);
+              const { parent_id, __backendId, ...updateData } = record; await updateDoc(docRef, updateData);
           } else {
               const docRef = doc(db, "menus", record.__backendId);
-              const { __backendId, ...updateData } = record;
-              await updateDoc(docRef, updateData);
+              const { __backendId, ...updateData } = record; await updateDoc(docRef, updateData);
           }
           return { isOk: true };
       } catch (e) { return { isOk: false }; }
@@ -749,9 +754,6 @@
     }
   };
 
-  // ==========================================
-  // OFFLINE CACHE (Mencegah tampilan kosong)
-  // ==========================================
   function loadLocalCache() {
       try {
           const cached = localStorage.getItem('ecrew_data_cache');
@@ -759,6 +761,15 @@
               const parsed = JSON.parse(cached);
               if (Array.isArray(parsed) && parsed.length > 0) {
                   allRawData = parsed;
+                  
+                  positionsSettingsDoc = allRawData.find(d => d.parent_id === 'SYSTEM_SETTINGS' && d.name === 'POSITIONS');
+                  if (positionsSettingsDoc) {
+                      try { currentPositions = JSON.parse(positionsSettingsDoc.url); } catch(e) { currentPositions = DEFAULT_POSITIONS_LIST; }
+                  } else {
+                      currentPositions = DEFAULT_POSITIONS_LIST;
+                  }
+                  populatePositionDropdowns();
+
                   allUsers = allRawData.filter(d => d.parent_id === 'SYSTEM_USER_RECORD').map(d => {
                       let pass = d.url || '';
                       let rank = '-'; let pos = '-'; let rul = '-';
@@ -773,14 +784,16 @@
                           rank: rank, position: pos, rule: rul, role: d.order === 1 ? 'admin' : 'user'
                       };
                   });
-                  allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD');
+                  allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD' && d.parent_id !== 'SYSTEM_SETTINGS');
                   isDataInitialized = true;
               }
+          } else {
+              currentPositions = DEFAULT_POSITIONS_LIST;
+              populatePositionDropdowns();
           }
       } catch(e) { console.error("Cache parsing error", e); }
   }
 
-  // EKSEKUSI PENGECEKAN SESI LANGSUNG (Memulai aplikasi)
   loadLocalCache();
   checkSession();
 
@@ -790,7 +803,7 @@
   // EVENT LISTENERS & UI LOGIC
   // ==========================================
   document.getElementById('btn-go-register').onclick = () => {
-    history.replaceState({ view: 'register' }, ''); // Gunakan replace agar history tidak menumpuk saat pindah tab
+    history.replaceState({ view: 'register' }, ''); 
     document.getElementById('view-login').classList.add('hidden');
     document.getElementById('view-register').classList.remove('hidden');
     document.getElementById('login-error').classList.add('hidden');
@@ -807,11 +820,9 @@
       const passInput = document.getElementById('login-pass');
       const eyeIcon = document.getElementById('eye-icon-login');
       if (passInput.type === 'password') {
-          passInput.type = 'text';
-          eyeIcon.setAttribute('data-lucide', 'eye-off');
+          passInput.type = 'text'; eyeIcon.setAttribute('data-lucide', 'eye-off');
       } else {
-          passInput.type = 'password';
-          eyeIcon.setAttribute('data-lucide', 'eye');
+          passInput.type = 'password'; eyeIcon.setAttribute('data-lucide', 'eye');
       }
       lucide.createIcons();
   };
@@ -821,8 +832,7 @@
     const btn = document.getElementById('btn-register-submit');
     const msgEl = document.getElementById('r-form-msg');
     
-    btn.disabled = true;
-    btn.innerHTML = '<span class="animate-pulse">Registering...</span>';
+    btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">Registering...</span>';
 
     const name = document.getElementById('r-name').value.trim();
     const email = document.getElementById('r-email').value.trim().toLowerCase();
@@ -851,7 +861,7 @@
       
       setTimeout(() => {
         msgEl.classList.add('hidden');
-        document.getElementById('btn-go-login').click(); // Simulasikan klik tombol ke login
+        document.getElementById('btn-go-login').click(); 
         document.getElementById('login-user').value = email;
       }, 2000);
     } else {
@@ -873,22 +883,20 @@
 
     if (!validMasterAdmin && !dbUser) {
       errorEl.textContent = '❌ Invalid email/username or password';
-      errorEl.classList.remove('hidden');
-      return;
+      errorEl.classList.remove('hidden'); return;
     }
 
     errorEl.classList.add('hidden');
     
     if (dbUser) {
-      currentUser = dbUser;
-      isAdmin = dbUser.role === 'admin';
+      currentUser = dbUser; isAdmin = dbUser.role === 'admin';
     } else {
       currentUser = { name: 'Master Admin', role: 'admin', rank: 'Admin', position: 'All', rule: 'Key Person' };
       isAdmin = true;
     }
     
     saveSession(currentUser);
-    history.replaceState({ view: 'dashboard' }, ''); // Ubah state login menjadi dashboard (Trap History Terbentuk)
+    history.replaceState({ view: 'dashboard' }, ''); 
     showAppDashboard();
   };
 
@@ -914,28 +922,90 @@
       lucide.createIcons();
   }
 
-  // Tombol Konfirmasi Keluar
-  document.getElementById('btn-cancel-exit').onclick = () => {
-      document.getElementById('exit-modal').classList.add('hidden');
-  };
+  document.getElementById('btn-cancel-exit').onclick = () => document.getElementById('exit-modal').classList.add('hidden');
   
   document.getElementById('btn-confirm-exit').onclick = () => {
       document.getElementById('exit-modal').classList.add('hidden');
-      allowAppExit = true; // Izinkan aplikasi keluar
-      history.back(); // Kembali ke state 'app_base', yang sekarang akan diizinkan exit oleh popstate
+      allowAppExit = true; 
+      history.back(); 
   };
 
   document.getElementById('btn-logout').onclick = () => doLogout();
 
   function doLogout() {
       clearSession();
-      history.replaceState({ view: 'login' }, ''); // Ubah history dashboard menjadi login
+      history.replaceState({ view: 'login' }, ''); 
       document.getElementById('login-screen').classList.remove('hidden');
       document.getElementById('app').classList.add('hidden');
       document.getElementById('login-form').reset();
       document.getElementById('login-error').classList.add('hidden');
       currentView = 'login';
       lucide.createIcons();
+  }
+
+  // ==========================================
+  // MANAJEMEN POSISI (POSITION SETTINGS)
+  // ==========================================
+  document.getElementById('btn-positions').onclick = () => {
+      history.pushState({ view: 'modal_positions' }, '');
+      document.getElementById('positions-modal').classList.remove('hidden');
+      renderPositionsList();
+  };
+  
+  document.getElementById('positions-modal-close').onclick = () => history.back();
+  document.getElementById('positions-modal').onclick = (e) => { if (e.target === e.currentTarget) history.back(); };
+  
+  function renderPositionsList() {
+      const list = document.getElementById('positions-list');
+      if(currentPositions.length === 0) {
+          list.innerHTML = '<p class="text-center text-slate-500 text-sm py-4">Belum ada posisi terdaftar.</p>';
+          return;
+      }
+      list.innerHTML = currentPositions.map((pos, idx) => `
+          <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl p-3 flex justify-between items-center group">
+              <span class="text-white text-sm">${pos}</span>
+              <button type="button" onclick="window.deletePosition('${idx}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition opacity-0 group-hover:opacity-100"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+      `).join('');
+      lucide.createIcons();
+  }
+  
+  document.getElementById('position-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('p-new-name');
+      const newPos = input.value.trim();
+      if(!newPos || currentPositions.includes(newPos)) return;
+      
+      const btn = document.getElementById('btn-add-pos');
+      btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">...</span>';
+
+      const updated = [...currentPositions, newPos];
+      await savePositionsToDB(updated);
+      
+      input.value = '';
+      btn.disabled = false; btn.textContent = 'Add';
+  };
+
+  window.deletePosition = (idx) => {
+      showCustomConfirm('Hapus posisi ini dari daftar?', async () => {
+          const updated = [...currentPositions];
+          updated.splice(idx, 1);
+          await savePositionsToDB(updated);
+      });
+  };
+
+  async function savePositionsToDB(newPositionsArray) {
+      const strData = JSON.stringify(newPositionsArray);
+      if (positionsSettingsDoc) {
+          await window.dataSdk.update({ ...positionsSettingsDoc, url: strData });
+      } else {
+          await window.dataSdk.create({
+              id: 'set_' + Date.now(),
+              parent_id: 'SYSTEM_SETTINGS',
+              name: 'POSITIONS',
+              url: strData
+          });
+      }
   }
 
   // ==========================================
@@ -1124,7 +1194,6 @@
     const empty = document.getElementById('empty-state');
     
     if (!isDataInitialized) {
-        // Tampilkan Skeleton (Efek tulang memuat) saat menunggu Firebase pertama kali (jika tidak ada cache)
         grid.innerHTML = Array(12).fill().map((_, i) => `
           <div class="menu-card bg-slate-800 rounded-2xl overflow-hidden border border-slate-700 aspect-square flex flex-col animate-pulse" style="animation-delay: ${i * 0.05}s">
             <div class="flex-1 bg-slate-700/30"></div>
@@ -1434,4 +1503,3 @@
   lucide.createIcons();
   </script>
 </body>
-</html>
