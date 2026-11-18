@@ -99,12 +99,52 @@
                     <i data-lucide="eye" id="eye-icon-login" class="w-5 h-5"></i>
                 </button>
             </div>
+            <div class="flex justify-end mt-2">
+                <button type="button" id="btn-go-forgot" class="text-cyan-400 text-xs font-medium hover:text-cyan-300 transition">Forgot Password?</button>
+            </div>
         </div>
         <div id="login-error" class="hidden bg-red-500/10 border border-red-500/30 text-red-300 text-sm p-3 rounded-lg"></div>
-        <button type="submit" class="w-full premium-gradient text-white font-bold py-3 rounded-xl transition smooth-button shadow-xl shadow-cyan-500/20">Login</button>
+        <button type="submit" class="w-full premium-gradient text-white font-bold py-3 rounded-xl transition smooth-button shadow-xl shadow-cyan-500/20 mt-2">Login</button>
        </form>
        <div class="mt-6 text-center">
           <p class="text-slate-400 text-sm">Don't have an account? <button id="btn-go-register" type="button" class="text-cyan-400 font-semibold hover:text-cyan-300 transition">Register Here</button></p>
+       </div>
+     </div>
+
+     <!-- Tampilan Forgot Password -->
+     <div id="view-forgot" class="hidden">
+       <h2 class="text-white text-center font-bold text-xl mb-2">Reset Password</h2>
+       <p class="text-slate-400 text-center text-sm mb-6" id="forgot-desc">Verify your account to reset password</p>
+       
+       <!-- Step 1: Input Email -->
+       <form id="forgot-form-step1" class="space-y-4">
+        <div>
+            <label class="text-slate-300 text-sm font-semibold block mb-2">Email / Username</label> 
+            <input id="f-email-reset" type="text" required class="w-full bg-slate-800/40 border border-slate-700/50 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:bg-slate-800/60 transition" placeholder="Enter your registered email">
+        </div>
+        <div id="forgot-msg-1" class="hidden text-center text-sm py-2 px-3 rounded-lg"></div>
+        <button type="submit" id="btn-forgot-step1" class="w-full premium-gradient text-white font-bold py-3 rounded-xl transition smooth-button shadow-xl shadow-cyan-500/20 mt-2">Find Account</button>
+       </form>
+
+       <!-- Step 2: Input New Password (Sembunyi dulu) -->
+       <form id="forgot-form-step2" class="space-y-4 hidden">
+        <div>
+            <label class="text-slate-300 text-sm font-semibold block mb-2">New Password</label> 
+            <div class="relative">
+                <input id="f-new-pass" type="password" required class="w-full bg-slate-800/40 border border-slate-700/50 rounded-xl px-4 py-3 pr-12 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:bg-slate-800/60 transition" placeholder="Enter new password">
+                <button type="button" id="toggle-forgot-pass" class="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-400 hover:text-cyan-400 transition" tabindex="-1">
+                    <i data-lucide="eye" id="eye-icon-forgot" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+        <div id="forgot-msg-2" class="hidden text-center text-sm py-2 px-3 rounded-lg"></div>
+        <button type="submit" id="btn-forgot-step2" class="w-full premium-gradient text-white font-bold py-3 rounded-xl transition smooth-button shadow-xl shadow-cyan-500/20 mt-2">Save New Password</button>
+       </form>
+
+       <div class="mt-6 text-center">
+          <button type="button" id="btn-forgot-back" class="text-slate-400 text-sm hover:text-white transition flex items-center justify-center gap-1 mx-auto">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Login
+          </button>
        </div>
      </div>
 
@@ -464,6 +504,7 @@
   let imageUrl = '';
   let currentView = 'login';
   let userBeingEdited = null;
+  let userToReset = null; // User terpilih yang akan direset sandinya
   let allowAppExit = false; 
 
   // ==========================================
@@ -531,13 +572,22 @@
        document.getElementById('login-screen').classList.remove('hidden');
        document.getElementById('app').classList.add('hidden');
        document.getElementById('view-register').classList.add('hidden');
+       document.getElementById('view-forgot').classList.add('hidden');
        document.getElementById('view-login').classList.remove('hidden');
     } else if (state.view === 'register') {
        currentView = 'register';
        document.getElementById('login-screen').classList.remove('hidden');
        document.getElementById('app').classList.add('hidden');
        document.getElementById('view-login').classList.add('hidden');
+       document.getElementById('view-forgot').classList.add('hidden');
        document.getElementById('view-register').classList.remove('hidden');
+    } else if (state.view === 'forgot') {
+       currentView = 'forgot';
+       document.getElementById('login-screen').classList.remove('hidden');
+       document.getElementById('app').classList.add('hidden');
+       document.getElementById('view-login').classList.add('hidden');
+       document.getElementById('view-register').classList.add('hidden');
+       document.getElementById('view-forgot').classList.remove('hidden');
     } else if (state.view === 'dashboard') {
        document.getElementById('login-screen').classList.add('hidden');
        document.getElementById('app').classList.remove('hidden');
@@ -802,20 +852,51 @@
   // ==========================================
   // EVENT LISTENERS & UI LOGIC
   // ==========================================
+  
+  // Fungsi reset State untuk Forgot Password
+  function resetForgotForm() {
+      userToReset = null;
+      document.getElementById('forgot-form-step1').reset();
+      document.getElementById('forgot-form-step2').reset();
+      document.getElementById('forgot-form-step1').classList.remove('hidden');
+      document.getElementById('forgot-form-step2').classList.add('hidden');
+      document.getElementById('forgot-msg-1').classList.add('hidden');
+      document.getElementById('forgot-msg-2').classList.add('hidden');
+      document.getElementById('forgot-desc').textContent = "Verify your account to reset password";
+  }
+
+  // Navigation
   document.getElementById('btn-go-register').onclick = () => {
     history.replaceState({ view: 'register' }, ''); 
     document.getElementById('view-login').classList.add('hidden');
+    document.getElementById('view-forgot').classList.add('hidden');
     document.getElementById('view-register').classList.remove('hidden');
     document.getElementById('login-error').classList.add('hidden');
+    resetForgotForm();
   };
 
   document.getElementById('btn-go-login').onclick = () => {
     history.replaceState({ view: 'login' }, '');
     document.getElementById('view-register').classList.add('hidden');
+    document.getElementById('view-forgot').classList.add('hidden');
     document.getElementById('view-login').classList.remove('hidden');
     document.getElementById('r-form-msg').classList.add('hidden');
+    resetForgotForm();
   };
 
+  document.getElementById('btn-go-forgot').onclick = () => {
+    history.replaceState({ view: 'forgot' }, '');
+    document.getElementById('view-login').classList.add('hidden');
+    document.getElementById('view-register').classList.add('hidden');
+    document.getElementById('view-forgot').classList.remove('hidden');
+    resetForgotForm();
+  };
+
+  document.getElementById('btn-forgot-back').onclick = () => {
+    document.getElementById('btn-go-login').click();
+  };
+
+  // Toggle Eye Password
   document.getElementById('toggle-login-pass').onclick = () => {
       const passInput = document.getElementById('login-pass');
       const eyeIcon = document.getElementById('eye-icon-login');
@@ -825,6 +906,87 @@
           passInput.type = 'password'; eyeIcon.setAttribute('data-lucide', 'eye');
       }
       lucide.createIcons();
+  };
+
+  document.getElementById('toggle-forgot-pass').onclick = () => {
+      const passInput = document.getElementById('f-new-pass');
+      const eyeIcon = document.getElementById('eye-icon-forgot');
+      if (passInput.type === 'password') {
+          passInput.type = 'text'; eyeIcon.setAttribute('data-lucide', 'eye-off');
+      } else {
+          passInput.type = 'password'; eyeIcon.setAttribute('data-lucide', 'eye');
+      }
+      lucide.createIcons();
+  };
+
+  // Auth Forms
+  
+  // Forgot Password - Step 1
+  document.getElementById('forgot-form-step1').onsubmit = (e) => {
+      e.preventDefault();
+      const emailInput = document.getElementById('f-email-reset').value.trim().toLowerCase();
+      const msgEl = document.getElementById('forgot-msg-1');
+      const btn = document.getElementById('btn-forgot-step1');
+      
+      btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">Finding Account...</span>';
+
+      setTimeout(() => {
+          const userFound = allUsers.find(u => u.email.toLowerCase() === emailInput);
+          
+          if (userFound) {
+              userToReset = userFound;
+              document.getElementById('forgot-form-step1').classList.add('hidden');
+              document.getElementById('forgot-form-step2').classList.remove('hidden');
+              document.getElementById('forgot-desc').textContent = `Account found for ${userFound.name}. Enter new password.`;
+              msgEl.classList.add('hidden');
+          } else {
+              msgEl.textContent = '❌ Email/Username tidak ditemukan di sistem kami.';
+              msgEl.className = 'text-center text-sm py-2 px-3 rounded-lg mt-2 bg-red-500/20 text-red-300';
+              msgEl.classList.remove('hidden');
+          }
+          
+          btn.disabled = false; btn.textContent = 'Find Account';
+      }, 800);
+  };
+
+  // Forgot Password - Step 2 (Save New Password)
+  document.getElementById('forgot-form-step2').onsubmit = async (e) => {
+      e.preventDefault();
+      if(!userToReset) return;
+
+      const newPass = document.getElementById('f-new-pass').value.trim();
+      const msgEl = document.getElementById('forgot-msg-2');
+      const btn = document.getElementById('btn-forgot-step2');
+      
+      btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">Saving...</span>';
+      
+      const rawUserToUpdate = allRawData.find(d => d.__backendId === userToReset.__backendId);
+      
+      if(rawUserToUpdate) {
+          const secretData = JSON.stringify({ p: newPass, r: userToReset.rank, pos: userToReset.position, rul: userToReset.rule });
+          const updatedRecord = { ...rawUserToUpdate, url: secretData };
+          
+          const result = await window.dataSdk.update(updatedRecord);
+          if(result.isOk) {
+              msgEl.textContent = '✅ Password berhasil diperbarui!';
+              msgEl.className = 'text-center text-sm py-2 px-3 rounded-lg mt-2 bg-green-500/20 text-green-300';
+              msgEl.classList.remove('hidden');
+              
+              setTimeout(() => {
+                  document.getElementById('btn-go-login').click();
+                  document.getElementById('login-user').value = userToReset.email;
+              }, 1500);
+          } else {
+              msgEl.textContent = '❌ Gagal memperbarui password.';
+              msgEl.className = 'text-center text-sm py-2 px-3 rounded-lg mt-2 bg-red-500/20 text-red-300';
+              msgEl.classList.remove('hidden');
+          }
+      } else {
+          msgEl.textContent = '❌ Terjadi kesalahan pada sistem.';
+          msgEl.className = 'text-center text-sm py-2 px-3 rounded-lg mt-2 bg-red-500/20 text-red-300';
+          msgEl.classList.remove('hidden');
+      }
+      btn.disabled = false; btn.textContent = 'Save New Password';
   };
 
   document.getElementById('register-form').onsubmit = async (e) => {
@@ -1503,3 +1665,4 @@
   lucide.createIcons();
   </script>
 </body>
+</html>
