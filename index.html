@@ -90,6 +90,7 @@
         <div>
             <label class="text-slate-300 text-sm font-semibold block mb-2">Email / Username</label> 
             <input id="login-user" type="text" required class="w-full bg-slate-800/40 border border-slate-700/50 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:bg-slate-800/60 transition" placeholder="email@ecrew.com atau admin">
+            <p class="text-xs text-slate-400 mt-2">Master Admin: use username <strong>admin</strong> and the current OFP Admin password.</p>
         </div>
         <div>
             <label class="text-slate-300 text-sm font-semibold block mb-2">Password</label> 
@@ -453,6 +454,64 @@
   const db = getFirestore(app);
   const auth = getAuth(app);
 
+  // Master Admin uses the same authenticated Firebase session as OFP.
+  // The legacy Crew Room database and existing regular user accounts remain unchanged.
+  const OFP_MASTER_EMAIL = 'transwisataecrewdatabase@gmail.com';
+  const OFP_MASTER_CONFIG = {apiKey:'AIzaSyBiiTUcULMRCM_4FyAX8nSx1Rj1xCdJGSw',authDomain:'ecrew-absensi-183ac.firebaseapp.com',projectId:'ecrew-absensi-183ac',storageBucket:'ecrew-absensi-183ac.firebasestorage.app',messagingSenderId:'1080047836290',appId:'1:1080047836290:web:67ebe58f0156616de1289b',measurementId:'G-VLCZ45QK20'};
+  let ofpSharedAuth = null, ofpSharedSDK = null, ofpAuthReady = null, masterSignInPending = false;
+  function sharedOFPAuth() {
+      if (!ofpAuthReady) ofpAuthReady = (async () => {
+          const base = 'https://www.gstatic.com/firebasejs/12.8.0/';
+          const [appSDK, authSDK] = await Promise.all([import(base+'firebase-app.js'), import(base+'firebase-auth.js')]);
+          const instance = appSDK.getApps().find(a => a.name === 'transwisata-ofp') || appSDK.initializeApp(OFP_MASTER_CONFIG, 'transwisata-ofp');
+          ofpSharedSDK = authSDK;
+          ofpSharedAuth = authSDK.getAuth(instance);
+          await authSDK.setPersistence(ofpSharedAuth, authSDK.browserLocalPersistence);
+          await ofpSharedAuth.authStateReady();
+          return ofpSharedAuth;
+      })().catch(error => { ofpAuthReady = null; throw error; });
+      return ofpAuthReady;
+  }
+  async function verifiedOFPAdmin(user, refresh = false) {
+      if (!user || user.email?.toLowerCase() !== OFP_MASTER_EMAIL) return false;
+      const token = await user.getIdTokenResult(refresh);
+      return token.claims.email === OFP_MASTER_EMAIL && token.claims.email_verified === true && token.signInProvider !== 'anonymous';
+  }
+  function activateOFPAdmin(user) {
+      currentUser = { name: 'Master Admin', email: OFP_MASTER_EMAIL, role: 'admin', rank: 'Admin', position: 'All', rule: 'Key Person', ofpSSO: true, uid: user.uid };
+      isAdmin = true;
+      // Only a marker is cached; the Firebase identity must be independently verified.
+      saveSession({ ofpSSO: true });
+      history.replaceState({view:'dashboard'}, '');
+      showAppDashboard();
+  }
+  async function checkMasterSession() {
+      try {
+          const shared = await sharedOFPAuth();
+          const user = shared.currentUser;
+          if (await verifiedOFPAdmin(user,true) && shared.currentUser?.uid === user.uid) {
+              activateOFPAdmin(user);
+              return true;
+          }
+      } catch (_) { /* fail closed for Master Admin; regular accounts remain available */ }
+      return false;
+  }
+  function watchMasterSession() {
+      sharedOFPAuth().then(shared => {
+          ofpSharedSDK.onIdTokenChanged(shared, async user => {
+              if (masterSignInPending || !currentUser?.ofpSSO) return;
+              const uid = currentUser.uid;
+              let valid = false;
+              try { valid = await verifiedOFPAdmin(user); } catch (_) {}
+              if (currentUser?.ofpSSO && currentUser.uid === uid && (!valid || user?.uid !== uid || shared.currentUser?.uid !== uid)) doLogout(false);
+          });
+      }).catch(() => {});
+  }
+  async function clearSharedOFPLogin() {
+      const shared = await sharedOFPAuth();
+      if (shared.currentUser) await ofpSharedSDK.signOut(shared);
+  }
+
   const menusRef = collection(db, "menus");
   const usersRef = collection(db, "appUsers");
 
@@ -516,22 +575,22 @@
       history.pushState({ view: 'init' }, '');
   }
 
-  function checkSession() {
-      const savedUser = localStorage.getItem('ecrew_session');
-      if (savedUser) {
-          try {
-              const userObj = JSON.parse(savedUser);
-              currentUser = userObj;
-              isAdmin = currentUser.role === 'admin';
-              
-              history.replaceState({ view: 'dashboard' }, '');
-              showAppDashboard();
-              return true;
-          } catch(e) {}
+  async function checkSession() {
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem('ecrew_session') || 'null'); } catch (_) {}
+      // Existing regular/secondary Crew Room accounts retain their current login flow.
+      // Never restore the Master Admin from localStorage or its old hard-coded login.
+      const legacy = cached && !cached.ofpSSO && cached.name !== 'Master Admin' && String(cached.email || '').toLowerCase() !== OFP_MASTER_EMAIL && String(cached.email || '').toLowerCase() !== 'admin';
+      if (legacy) {
+          try { const shared = await sharedOFPAuth(); if (shared.currentUser?.email?.toLowerCase() === OFP_MASTER_EMAIL) await ofpSharedSDK.signOut(shared); } catch (_) { /* legacy portal remains usable; OFP still enforces Firebase access */ }
+          currentUser = cached; isAdmin = currentUser.role === 'admin';
+          history.replaceState({view:'dashboard'}, '');
+          showAppDashboard();
+          return true;
       }
-      
+      if (await checkMasterSession()) return true;
       clearSession();
-      history.replaceState({ view: 'login' }, '');
+      history.replaceState({view:'login'}, '');
       document.getElementById('loading-screen').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
       currentView = 'login';
@@ -552,6 +611,13 @@
     document.getElementById('custom-confirm-modal').classList.add('hidden');
     userBeingEdited = null;
 
+    if (!currentUser && !['app_base','init','login','register','forgot'].includes(state.view)) {
+        history.replaceState({view:'login'}, '');
+        document.getElementById('app').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+        document.getElementById('view-login').classList.remove('hidden');
+        currentView = 'login'; return;
+    }
     if (state.view === 'app_base') {
         if (currentUser) {
             if (allowAppExit) return; 
@@ -719,7 +785,7 @@
       allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD' && d.parent_id !== 'SYSTEM_SETTINGS');
       isDataInitialized = true;
 
-      if (currentUser && currentUser.name !== 'Master Admin') {
+      if (currentUser && !currentUser.ofpSSO && currentUser.name !== 'Master Admin') {
           const dbUserValid = allUsers.find(u => u.email === currentUser.email && u.password === currentUser.password);
           if (dbUserValid) {
               currentUser = dbUserValid;
@@ -845,9 +911,7 @@
   }
 
   loadLocalCache();
-  checkSession();
-
-  (async () => { await window.dataSdk.init(dataHandler); })();
+  (async () => { await checkSession(); watchMasterSession(); await window.dataSdk.init(dataHandler); })();
 
   // ==========================================
   // EVENT LISTENERS & UI LOGIC
@@ -1034,32 +1098,45 @@
     btn.disabled = false; btn.textContent = 'Register';
   };
 
-  document.getElementById('login-form').onsubmit = (e) => {
+  document.getElementById('login-form').onsubmit = async (e) => {
     e.preventDefault();
+    if (masterSignInPending) return;
     const user = document.getElementById('login-user').value.trim().toLowerCase();
-    const pass = document.getElementById('login-pass').value.trim();
+    const rawPass = document.getElementById('login-pass').value;
     const errorEl = document.getElementById('login-error');
-
-    const validMasterAdmin = user === 'admin' && pass === 'ramdan28';
-    const dbUser = allUsers.find(u => u.email.toLowerCase() === user && u.password === pass);
-
-    if (!validMasterAdmin && !dbUser) {
-      errorEl.textContent = '❌ Invalid email/username or password';
-      errorEl.classList.remove('hidden'); return;
-    }
-
-    errorEl.classList.add('hidden');
-    
-    if (dbUser) {
+    const button = e.currentTarget.querySelector('button[type="submit"]');
+    const fail = message => {errorEl.textContent = message; errorEl.classList.remove('hidden');};
+    masterSignInPending = true; button.disabled = true; button.textContent = 'Signing in…';
+    try {
+      if (user === 'admin' || user === OFP_MASTER_EMAIL) {
+          const shared = await sharedOFPAuth();
+          const credential = await ofpSharedSDK.signInWithEmailAndPassword(shared,OFP_MASTER_EMAIL,rawPass);
+          if (!(await verifiedOFPAdmin(credential.user,true))) {
+              await ofpSharedSDK.signOut(shared);
+              fail('Verify the OFP administrator email first, then sign in again.');
+              return;
+          }
+          if (shared.currentUser?.uid !== credential.user.uid) throw Error('Session changed.');
+          errorEl.classList.add('hidden');
+          document.getElementById('login-pass').value = '';
+          activateOFPAdmin(credential.user);
+          return;
+      }
+      const dbUser = allUsers.find(u => u.email.toLowerCase() === user && u.password === rawPass.trim());
+      if (!dbUser || dbUser.name === 'Master Admin') {fail('❌ Invalid email/username or password'); return;}
+      // Prevent a previous Master Admin Firebase session from following a different user.
+      try { await clearSharedOFPLogin(); }
+      catch (_) { fail('Unable to clear the previous OFP session. Check your connection and try again.'); return; }
+      errorEl.classList.add('hidden');
       currentUser = dbUser; isAdmin = dbUser.role === 'admin';
-    } else {
-      currentUser = { name: 'Master Admin', role: 'admin', rank: 'Admin', position: 'All', rule: 'Key Person' };
-      isAdmin = true;
+      saveSession(currentUser);
+      history.replaceState({view:'dashboard'}, '');
+      showAppDashboard();
+    } catch (error) {
+      fail(error?.code === 'auth/network-request-failed' ? 'Could not connect to Firebase. Check your internet connection.' : '❌ Admin login failed. Use your current OFP Admin password.');
+    } finally {
+      masterSignInPending = false; button.disabled = false; button.textContent = 'Login';
     }
-    
-    saveSession(currentUser);
-    history.replaceState({ view: 'dashboard' }, ''); 
-    showAppDashboard();
   };
 
   function showAppDashboard() {
@@ -1094,7 +1171,8 @@
 
   document.getElementById('btn-logout').onclick = () => doLogout();
 
-  function doLogout() {
+  async function doLogout(signOutShared = true) {
+      const wasMaster = currentUser?.ofpSSO === true;
       clearSession();
       history.replaceState({ view: 'login' }, ''); 
       document.getElementById('login-screen').classList.remove('hidden');
@@ -1103,6 +1181,13 @@
       document.getElementById('login-error').classList.add('hidden');
       currentView = 'login';
       lucide.createIcons();
+      if (signOutShared && wasMaster) {
+          const submit = document.querySelector('#login-form button[type="submit"]');
+          masterSignInPending = true; if(submit) submit.disabled = true;
+          try { await clearSharedOFPLogin(); }
+          catch (_) { alert('Crew Room signed out, but OFP sign-out could not be confirmed. Please sign out in OFP before leaving this device.'); }
+          finally { masterSignInPending = false; if(submit) submit.disabled = false; }
+      }
   }
 
   // ==========================================
