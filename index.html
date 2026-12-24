@@ -9,9 +9,12 @@
   <link rel="apple-touch-icon" href="https://lh3.googleusercontent.com/d/1GWPrQyyUlkH3BDF7E7nSHPGIaaxbsmxj">
   <link id="pwa-manifest" rel="manifest">
 
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js" crossorigin>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
-  <script src="/_sdk/element_sdk.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Lora:wght@400;600&display=swap" rel="stylesheet">
 
   <style>
@@ -67,8 +70,22 @@
     <div class="w-16 h-16 rounded-2xl flex items-center justify-center shadow-2xl shadow-cyan-500/20 mb-4 animate-pulse">
         <img src="https://lh3.googleusercontent.com/d/1GWPrQyyUlkH3BDF7E7nSHPGIaaxbsmxj" alt="Ecrew Logo" class="w-full h-full object-contain rounded-2xl">
     </div>
-    <p class="text-cyan-400 font-semibold animate-pulse" id="loading-text">Memuat Sistem...</p>
+    <p class="text-cyan-400 font-semibold animate-pulse text-center" id="loading-text">Memuat Sistem...</p>
+    <button id="startup-retry" type="button" hidden onclick="location.reload()" class="mt-4 px-5 py-2 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-500/40">Coba Lagi</button>
   </div>
+  <script>
+    setTimeout(function(){
+      var screen=document.getElementById('loading-screen');
+      if (!screen.classList.contains('hidden')) document.getElementById('loading-text').textContent='Memeriksa sesi login…';
+    },2500);
+    setTimeout(function(){
+      var screen=document.getElementById('loading-screen');
+      if (!screen.classList.contains('hidden')) {
+        document.getElementById('loading-text').textContent='Koneksi lambat. Masih memverifikasi sesi login.';
+        document.getElementById('startup-retry').hidden=false;
+      }
+    },12000);
+  </script>
 
   <!-- Login Screen -->
   <div id="login-screen" class="hidden h-full w-full flex items-center justify-center p-4 overflow-y-auto">
@@ -434,10 +451,10 @@
   </div>
 
   <script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-  import { getFirestore, doc, collection, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js";
+  import { getFirestore, doc, collection, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+
 
   const firebaseConfig = {
     apiKey: "AIzaSyBzcfPBaHdmTRLCSrvuT1F-qDsJWUZZQT8",
@@ -450,9 +467,23 @@
   };
 
   const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
+  // Analytics never blocks authentication or menu rendering.
+  function startAnalytics() {
+      import("https://www.gstatic.com/firebasejs/12.8.0/firebase-analytics.js")
+        .then(sdk => sdk.isSupported().then(ok => { if(ok) sdk.getAnalytics(app); }))
+        .catch(()=>{});
+  }
   const db = getFirestore(app);
   const auth = getAuth(app);
+  let legacyAuthReady = null, freshLegacyUsers = null;
+  function ensureLegacyAuth() {
+      if (!legacyAuthReady) legacyAuthReady = (async () => {
+          await auth.authStateReady();
+          if (!auth.currentUser) await signInAnonymously(auth);
+          return auth;
+      })().catch(e => { legacyAuthReady=null; throw e; });
+      return legacyAuthReady;
+  }
 
   // Master Admin uses the same authenticated Firebase session as OFP.
   // The legacy Crew Room database and existing regular user accounts remain unchanged.
@@ -483,9 +514,9 @@
       directoryRunning=true;
       try {
           const shared=await sharedOFPAuth(), rootUser=shared.currentUser;
-          if(!currentUser?.ofpSSO||!(await verifiedOFPAdmin(rootUser,true)))return;
+          if(!currentUser?.ofpSSO||!(await verifiedOFPAdmin(rootUser)))return;
           const target=await weatherFirestore(), sdk=weatherSDK;
-          const legacySDK=await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+          const legacySDK=await import('https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js');
           if(!auth.currentUser) return;
           const [source,old]=await Promise.all([legacySDK.getDocsFromServer(usersRef),sdk.getDocsFromServer(sdk.collection(target,'twaWeatherDirectory'))]);
           if(!currentUser?.ofpSSO||shared.currentUser?.uid!==rootUser.uid)return;
@@ -501,17 +532,25 @@
   }
   async function getLinkedCrewRoomUser(firebaseUser) {
       if(!firebaseUser||firebaseUser.isAnonymous)return null;
+      // The legacy authentication handshake can overlap the membership lookup.
+      const legacyReady=ensureLegacyAuth();
+      legacyReady.catch(()=>{});
       const target=await weatherFirestore(), sdk=weatherSDK;
       const snap=await sdk.getDocFromServer(sdk.doc(target,'twaWeatherMembers',firebaseUser.uid));
       const m=snap.data();
       if(!m?.active||!['user','admin'].includes(m.role)||typeof m.crewRoomId!=='string'||!m.crewRoomId)return null;
       // Preserve the legacy Crew Room role and restrictions from the original account,
       // never promote it based on a Weather Report role.
-      if(!auth.currentUser)await signInAnonymously(auth);
-      const legacySDK=await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
-      const person=await legacySDK.getDocFromServer(doc(db,'appUsers',m.crewRoomId));
-      if(!person.exists())return null;
-      const identity=crewRoomIdentity(person.data(),person.id);
+      await legacyReady;
+      const legacySDK=await import('https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js');
+      let raw;
+      if(freshLegacyUsers) raw=freshLegacyUsers.get(m.crewRoomId);
+      else {
+          const person=await legacySDK.getDocFromServer(doc(db,'appUsers',m.crewRoomId));
+          if(person.exists()) raw=person.data();
+      }
+      if(!raw)return null;
+      const identity=crewRoomIdentity(raw,m.crewRoomId);
       if(!identity.name||identity.name==='Master Admin')return null;
       return {...identity,weatherSSO:true,uid:firebaseUser.uid};
   }
@@ -538,7 +577,6 @@
           const instance = appSDK.getApps().find(a => a.name === 'transwisata-ofp') || appSDK.initializeApp(OFP_MASTER_CONFIG, 'transwisata-ofp');
           ofpSharedSDK = authSDK;
           ofpSharedAuth = authSDK.getAuth(instance);
-          await authSDK.setPersistence(ofpSharedAuth, authSDK.browserLocalPersistence);
           await ofpSharedAuth.authStateReady();
           return ofpSharedAuth;
       })().catch(error => { ofpAuthReady = null; throw error; });
@@ -562,7 +600,7 @@
       try {
           const shared = await sharedOFPAuth();
           const user = shared.currentUser;
-          if (await verifiedOFPAdmin(user,true) && shared.currentUser?.uid === user.uid) {
+          if (await verifiedOFPAdmin(user) && shared.currentUser?.uid === user.uid) {
               activateOFPAdmin(user);
               return true;
           }
@@ -663,8 +701,16 @@
           showAppDashboard();
           return true;
       }
-      if (await checkMasterSession()) return true;
-      if (await checkLinkedSession()) return true;
+      const shared=await sharedOFPAuth(), user=shared.currentUser;
+      if(user) {
+          if(await verifiedOFPAdmin(user) && shared.currentUser?.uid===user.uid) {
+              activateOFPAdmin(user);return true;
+          }
+          const linked=await getLinkedCrewRoomUser(user);
+          if(linked&&shared.currentUser?.uid===user.uid) {
+              activateLinkedCrewRoom(linked);return true;
+          }
+      }
       clearSession();
       history.replaceState({view:'login'}, '');
       document.getElementById('loading-screen').classList.add('hidden');
@@ -828,9 +874,9 @@
   // FIREBASE DATA HANDLER
   // ==========================================
   const dataHandler = {
-    onDataChanged(data) {
+    onDataChanged(data, {usersFromServer=true}={}) {
       allRawData = data || [];
-      localStorage.setItem('ecrew_data_cache', JSON.stringify(allRawData));
+      try { localStorage.setItem('ecrew_data_cache', JSON.stringify(allRawData)); } catch (_) {}
       
       // Ambil Pengaturan Posisi Dinamis
       positionsSettingsDoc = allRawData.find(d => d.parent_id === 'SYSTEM_SETTINGS' && d.name === 'POSITIONS');
@@ -861,8 +907,9 @@
       allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD' && d.parent_id !== 'SYSTEM_SETTINGS');
       isDataInitialized = true;
 
-      if(currentUser?.ofpSSO)scheduleWeatherDirectory();
-      if(currentUser?.weatherSSO) {
+      if(currentUser?.ofpSSO&&usersFromServer)scheduleWeatherDirectory();
+      // A cache-only snapshot must not revoke or change a verified linked identity.
+      if(currentUser?.weatherSSO&&usersFromServer) {
           const live=allUsers.find(u=>u.__backendId===currentUser.__backendId);
           if(!live){doLogout();return;}
           const {password,...plain}=live;
@@ -894,18 +941,16 @@
     _data: [],
     init: async (handler) => {
       window.dataSdk._handler = handler;
-      if (!currentUser) document.getElementById('loading-text').textContent = 'Menghubungkan ke Database...';
-
-      try { await signInAnonymously(auth); } catch (error) { console.error("Auth Error:", error); return; }
+      try { await ensureLegacyAuth(); } catch (error) { console.error("Auth Error:", error); return; }
 
       let menusData = []; let usersData = [];
-      let menusLoaded = false; let usersLoaded = false;
+      let menusLoaded = false; let usersLoaded = false; let usersFromServer=false;
 
       const triggerDataUpdate = () => {
           if (!menusLoaded || !usersLoaded) return;
           const formattedUsers = usersData.map(u => ({...u, parent_id: 'SYSTEM_USER_RECORD'}));
           window.dataSdk._data = [...menusData, ...formattedUsers];
-          if (window.dataSdk._handler) window.dataSdk._handler.onDataChanged(window.dataSdk._data);
+          if (window.dataSdk._handler) window.dataSdk._handler.onDataChanged(window.dataSdk._data,{usersFromServer});
       };
 
       onSnapshot(menusRef, (snapshot) => {
@@ -913,8 +958,10 @@
           menusLoaded = true; triggerDataUpdate();
       });
 
-      onSnapshot(usersRef, (snapshot) => {
+      onSnapshot(usersRef, {includeMetadataChanges:true}, (snapshot) => {
           usersData = snapshot.docs.map(doc => ({ ...doc.data(), __backendId: doc.id }));
+          usersFromServer=!snapshot.metadata.fromCache;
+          freshLegacyUsers=usersFromServer?new Map(snapshot.docs.map(d=>[d.id,d.data()])):null;
           usersLoaded = true; triggerDataUpdate();
       });
     },
@@ -994,7 +1041,16 @@
   }
 
   loadLocalCache();
-  (async () => { await checkSession(); watchMasterSession(); await window.dataSdk.init(dataHandler); })();
+  // Run both database startup paths together; the dashboard still requires valid identity.
+  window.dataSdk.init(dataHandler).catch(e=>console.warn('Crew Room data connection:',e.code||e.message));
+  checkSession().then(()=> {
+      watchMasterSession();
+      setTimeout(startAnalytics,1500);
+  }).catch(e=> {
+      console.warn('Crew Room session check:',e.code||e.message);
+      document.getElementById('loading-text').textContent='Koneksi belum tersedia. Coba lagi.';
+      document.getElementById('startup-retry').hidden=false;
+  });
 
   // ==========================================
   // EVENT LISTENERS & UI LOGIC
@@ -1193,6 +1249,7 @@
     try {
       if (user === 'admin' || user === OFP_MASTER_EMAIL) {
           const shared = await sharedOFPAuth();
+          await ofpSharedSDK.setPersistence(shared,ofpSharedSDK.browserLocalPersistence);
           const credential = await ofpSharedSDK.signInWithEmailAndPassword(shared,OFP_MASTER_EMAIL,rawPass);
           if (!(await verifiedOFPAdmin(credential.user,true))) {
               await ofpSharedSDK.signOut(shared);
@@ -1211,6 +1268,7 @@
       const firebaseEmail=user.includes('@')?user:user+'@ofp-users.ecrew-absensi-183ac.firebaseapp.com';
       try {
           shared=await sharedOFPAuth();
+          await ofpSharedSDK.setPersistence(shared,ofpSharedSDK.browserLocalPersistence);
           const credential=await ofpSharedSDK.signInWithEmailAndPassword(shared,firebaseEmail,rawPass);
           const linked=await getLinkedCrewRoomUser(credential.user);
           if(linked&&shared.currentUser?.uid===credential.user.uid){errorEl.classList.add('hidden');document.getElementById('login-pass').value='';activateLinkedCrewRoom(linked);return;}
@@ -1583,7 +1641,7 @@
           imgHtml = menu.image_url;
           if(!imgHtml.includes('group-hover:scale-110')) imgHtml = imgHtml.replace('class="', 'class="transition-transform duration-500 group-hover:scale-110 ');
       } else if (menu.image_url) {
-          imgHtml = `<img src="${menu.image_url}" alt="${menu.name}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" onerror="this.style.background='#334155';">`;
+          imgHtml = `<img src="${menu.image_url}" alt="${menu.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" onerror="this.style.background='#334155';">`;
       } else {
           imgHtml = `<i data-lucide="folder" class="w-12 h-12 text-slate-400 group-hover:text-cyan-400 group-hover:scale-110 transition-all duration-300"></i>`;
       }
@@ -1648,7 +1706,7 @@
           renderImg = s.image_url;
           if(!renderImg.includes('group-hover:scale-110')) renderImg = renderImg.replace('class="', 'class="transition-transform duration-500 group-hover:scale-110 ');
       } else if (hasImg) {
-          renderImg = `<img src="${s.image_url}" alt="${s.name}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" onerror="this.style.background='#475569';">`;
+          renderImg = `<img src="${s.image_url}" alt="${s.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" onerror="this.style.background='#475569';">`;
       } else {
           renderImg = `<i data-lucide="file" class="w-12 h-12 text-slate-400 group-hover:text-cyan-400 group-hover:scale-110 transition-all duration-300"></i>`;
       }
