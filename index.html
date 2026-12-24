@@ -90,7 +90,7 @@
         <div>
             <label class="text-slate-300 text-sm font-semibold block mb-2">Email / Username</label> 
             <input id="login-user" type="text" required class="w-full bg-slate-800/40 border border-slate-700/50 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:bg-slate-800/60 transition" placeholder="email@ecrew.com atau admin">
-            <p class="text-xs text-slate-400 mt-2">Master Admin: use username <strong>admin</strong> and the current OFP Admin password.</p>
+            <p class="text-xs text-slate-400 mt-2">Linked Weather Report users: sign in here with your linked Firebase email or OFP username. Master Admin: use username <strong>admin</strong> and the current OFP Admin password.</p>
         </div>
         <div>
             <label class="text-slate-300 text-sm font-semibold block mb-2">Password</label> 
@@ -459,6 +459,78 @@
   const OFP_MASTER_EMAIL = 'transwisataecrewdatabase@gmail.com';
   const OFP_MASTER_CONFIG = {apiKey:'AIzaSyBiiTUcULMRCM_4FyAX8nSx1Rj1xCdJGSw',authDomain:'ecrew-absensi-183ac.firebaseapp.com',projectId:'ecrew-absensi-183ac',storageBucket:'ecrew-absensi-183ac.firebasestorage.app',messagingSenderId:'1080047836290',appId:'1:1080047836290:web:67ebe58f0156616de1289b',measurementId:'G-VLCZ45QK20'};
   let ofpSharedAuth = null, ofpSharedSDK = null, ofpAuthReady = null, masterSignInPending = false;
+  let weatherDb = null, weatherSDK = null, weatherMembershipStop = null, directoryTimer = null, directoryRunning = false, directoryAgain = false;
+  async function weatherFirestore() {
+      const shared = await sharedOFPAuth();
+      if (!weatherSDK) weatherSDK = await import('https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js');
+      if (!weatherDb) weatherDb = weatherSDK.getFirestore(shared.app);
+      return weatherDb;
+  }
+  function crewRoomIdentity(raw, id) {
+      let rank='-', position='-', rule='-';
+      try { const info=JSON.parse(raw.url||'{}'); rank=String(info.r||'-'); position=String(info.pos||'-'); rule=String(info.rul||'-'); } catch (_) {}
+      return {__backendId:id,id:raw.id,name:String(raw.name||''),email:String(raw.image_url||''),rank,position,rule,role:raw.order===1?'admin':'user'};
+  }
+  // Only the verified Master Admin publishes the non-credential directory.
+  // Read from server, never from the legacy localStorage cache. No password, email, or role exported.
+  function scheduleWeatherDirectory() {
+      if (!currentUser?.ofpSSO) return;
+      clearTimeout(directoryTimer);
+      directoryTimer=setTimeout(syncWeatherDirectory,200);
+  }
+  async function syncWeatherDirectory() {
+      if (directoryRunning) { directoryAgain=true;return; }
+      directoryRunning=true;
+      try {
+          const shared=await sharedOFPAuth(), rootUser=shared.currentUser;
+          if(!currentUser?.ofpSSO||!(await verifiedOFPAdmin(rootUser,true)))return;
+          const target=await weatherFirestore(), sdk=weatherSDK;
+          const legacySDK=await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+          if(!auth.currentUser) return;
+          const [source,old]=await Promise.all([legacySDK.getDocsFromServer(usersRef),sdk.getDocsFromServer(sdk.collection(target,'twaWeatherDirectory'))]);
+          if(!currentUser?.ofpSSO||shared.currentUser?.uid!==rootUser.uid)return;
+          const rows=new Map();
+          for(const d of source.docs) { const u=crewRoomIdentity(d.data(),d.id); if(u.name.trim())rows.set(d.id,{name:u.name.trim().slice(0,100),rank:u.rank.slice(0,100),position:u.position.slice(0,100)}); }
+          const existing=new Map(old.docs.map(d=>[d.id,d.data()]));
+          const writes=[];
+          for(const [id,row] of rows) if(!existing.has(id)||['name','rank','position'].some(k=>existing.get(id)[k]!==row[k]))writes.push({id,row});
+          for(const id of existing.keys())if(!rows.has(id))writes.push({id});
+          for(let i=0;i<writes.length;i+=400) { if(!currentUser?.ofpSSO||shared.currentUser?.uid!==rootUser.uid)return;const batch=sdk.writeBatch(target);for(const w of writes.slice(i,i+400)){const ref=sdk.doc(target,'twaWeatherDirectory',w.id);if(w.row)batch.set(ref,w.row);else batch.delete(ref);}await batch.commit(); }
+      } catch(e) { console.warn('Weather directory sync unavailable:',e.code||e.message); }
+      finally { directoryRunning=false;if(directoryAgain){directoryAgain=false;scheduleWeatherDirectory();} }
+  }
+  async function getLinkedCrewRoomUser(firebaseUser) {
+      if(!firebaseUser||firebaseUser.isAnonymous)return null;
+      const target=await weatherFirestore(), sdk=weatherSDK;
+      const snap=await sdk.getDocFromServer(sdk.doc(target,'twaWeatherMembers',firebaseUser.uid));
+      const m=snap.data();
+      if(!m?.active||!['user','admin'].includes(m.role)||typeof m.crewRoomId!=='string'||!m.crewRoomId)return null;
+      // Preserve the legacy Crew Room role and restrictions from the original account,
+      // never promote it based on a Weather Report role.
+      if(!auth.currentUser)await signInAnonymously(auth);
+      const legacySDK=await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+      const person=await legacySDK.getDocFromServer(doc(db,'appUsers',m.crewRoomId));
+      if(!person.exists())return null;
+      const identity=crewRoomIdentity(person.data(),person.id);
+      if(!identity.name||identity.name==='Master Admin')return null;
+      return {...identity,weatherSSO:true,uid:firebaseUser.uid};
+  }
+  function activateLinkedCrewRoom(user) {
+      currentUser=user;isAdmin=user.role==='admin';
+      saveSession({weatherSSO:true});
+      history.replaceState({view:'dashboard'},'');
+      showAppDashboard();
+      weatherMembershipStop?.();
+      const currentUid=user.uid, crewRoomId=user.__backendId;
+      weatherMembershipStop=weatherSDK.onSnapshot(weatherSDK.doc(weatherDb,'twaWeatherMembers',currentUid),{includeMetadataChanges:true},snap=>{
+          if(snap.metadata.fromCache||!currentUser?.weatherSSO||currentUser.uid!==currentUid)return;
+          const m=snap.data();if(!m?.active||m.crewRoomId!==crewRoomId||!['user','admin'].includes(m.role))doLogout();
+      },()=>{if(currentUser?.weatherSSO&&currentUser.uid===currentUid)doLogout();});
+  }
+  async function checkLinkedSession() {
+      try {const shared=await sharedOFPAuth(),u=shared.currentUser;if(!u)return false;const linked=await getLinkedCrewRoomUser(u);if(linked&&shared.currentUser?.uid===u.uid){activateLinkedCrewRoom(linked);return true;}}
+      catch(_){}return false;
+  }
   function sharedOFPAuth() {
       if (!ofpAuthReady) ofpAuthReady = (async () => {
           const base = 'https://www.gstatic.com/firebasejs/12.8.0/';
@@ -484,6 +556,7 @@
       saveSession({ ofpSSO: true });
       history.replaceState({view:'dashboard'}, '');
       showAppDashboard();
+      scheduleWeatherDirectory();
   }
   async function checkMasterSession() {
       try {
@@ -499,7 +572,9 @@
   function watchMasterSession() {
       sharedOFPAuth().then(shared => {
           ofpSharedSDK.onIdTokenChanged(shared, async user => {
-              if (masterSignInPending || !currentUser?.ofpSSO) return;
+              if (masterSignInPending) return;
+              if(currentUser?.weatherSSO){if(!user||user.uid!==currentUser.uid||user.isAnonymous)doLogout(false);return;}
+              if (!currentUser?.ofpSSO) return;
               const uid = currentUser.uid;
               let valid = false;
               try { valid = await verifiedOFPAdmin(user); } catch (_) {}
@@ -580,15 +655,16 @@
       try { cached = JSON.parse(localStorage.getItem('ecrew_session') || 'null'); } catch (_) {}
       // Existing regular/secondary Crew Room accounts retain their current login flow.
       // Never restore the Master Admin from localStorage or its old hard-coded login.
-      const legacy = cached && !cached.ofpSSO && cached.name !== 'Master Admin' && String(cached.email || '').toLowerCase() !== OFP_MASTER_EMAIL && String(cached.email || '').toLowerCase() !== 'admin';
+      const legacy = cached && !cached.ofpSSO && !cached.weatherSSO && cached.name !== 'Master Admin' && String(cached.email || '').toLowerCase() !== OFP_MASTER_EMAIL && String(cached.email || '').toLowerCase() !== 'admin';
       if (legacy) {
-          try { const shared = await sharedOFPAuth(); if (shared.currentUser?.email?.toLowerCase() === OFP_MASTER_EMAIL) await ofpSharedSDK.signOut(shared); } catch (_) { /* legacy portal remains usable; OFP still enforces Firebase access */ }
+          try {const shared=await sharedOFPAuth();if(shared.currentUser){let linked=null;try{linked=await getLinkedCrewRoomUser(shared.currentUser)}catch(_){}if(linked&&linked.__backendId===cached.__backendId){activateLinkedCrewRoom(linked);return true;}await ofpSharedSDK.signOut(shared);}}catch(_){}
           currentUser = cached; isAdmin = currentUser.role === 'admin';
           history.replaceState({view:'dashboard'}, '');
           showAppDashboard();
           return true;
       }
       if (await checkMasterSession()) return true;
+      if (await checkLinkedSession()) return true;
       clearSession();
       history.replaceState({view:'login'}, '');
       document.getElementById('loading-screen').classList.add('hidden');
@@ -785,7 +861,14 @@
       allMenus = allRawData.filter(d => d.parent_id !== 'SYSTEM_USER_RECORD' && d.parent_id !== 'SYSTEM_SETTINGS');
       isDataInitialized = true;
 
-      if (currentUser && !currentUser.ofpSSO && currentUser.name !== 'Master Admin') {
+      if(currentUser?.ofpSSO)scheduleWeatherDirectory();
+      if(currentUser?.weatherSSO) {
+          const live=allUsers.find(u=>u.__backendId===currentUser.__backendId);
+          if(!live){doLogout();return;}
+          const {password,...plain}=live;
+          currentUser={...plain,weatherSSO:true,uid:currentUser.uid};isAdmin=currentUser.role==='admin';saveSession({weatherSSO:true});document.getElementById('admin-controls').classList.toggle('hidden',!isAdmin);document.getElementById('dash-welcome').textContent=isAdmin?'🔐 Admin Panel - Welcome, '+currentUser.name:'✈️ Welcome, '+(currentUser.rank==='-'?'':currentUser.rank+' ')+currentUser.name;
+      }
+      if (currentUser && !currentUser.ofpSSO && !currentUser.weatherSSO && currentUser.name !== 'Master Admin') {
           const dbUserValid = allUsers.find(u => u.email === currentUser.email && u.password === currentUser.password);
           if (dbUserValid) {
               currentUser = dbUserValid;
@@ -1122,6 +1205,17 @@
           activateOFPAdmin(credential.user);
           return;
       }
+      // Linked users authenticate once at Crew Room; Weather uses this same Firebase session.
+      // No account is auto-created and no legacy password is copied or stored by this flow.
+      let shared=null;
+      const firebaseEmail=user.includes('@')?user:user+'@ofp-users.ecrew-absensi-183ac.firebaseapp.com';
+      try {
+          shared=await sharedOFPAuth();
+          const credential=await ofpSharedSDK.signInWithEmailAndPassword(shared,firebaseEmail,rawPass);
+          const linked=await getLinkedCrewRoomUser(credential.user);
+          if(linked&&shared.currentUser?.uid===credential.user.uid){errorEl.classList.add('hidden');document.getElementById('login-pass').value='';activateLinkedCrewRoom(linked);return;}
+      } catch (_) { /* existing separate legacy login remains available */ }
+      if(shared?.currentUser)await ofpSharedSDK.signOut(shared);
       const dbUser = allUsers.find(u => u.email.toLowerCase() === user && u.password === rawPass.trim());
       if (!dbUser || dbUser.name === 'Master Admin') {fail('❌ Invalid email/username or password'); return;}
       // Prevent a previous Master Admin Firebase session from following a different user.
@@ -1172,7 +1266,8 @@
   document.getElementById('btn-logout').onclick = () => doLogout();
 
   async function doLogout(signOutShared = true) {
-      const wasMaster = currentUser?.ofpSSO === true;
+      const wasMaster = currentUser?.ofpSSO === true || currentUser?.weatherSSO === true;
+      weatherMembershipStop?.();weatherMembershipStop=null;
       clearSession();
       history.replaceState({ view: 'login' }, ''); 
       document.getElementById('login-screen').classList.remove('hidden');
@@ -1513,7 +1608,12 @@
         if(!checkAccess(menu)) return;
 
         if (subCount > 0) { openSubmenu(menu); }
-         else if (menu.url) { window.open(menu.url, '_blank', 'noopener,noreferrer'); }
+         else if (menu.url) {
+          if (menu.url.startsWith('https://blackhorse7315.github.io/ecrew-weather-report/firebase/') && !currentUser?.ofpSSO && !currentUser?.weatherSSO) {
+              showRestrictedModal('Weather Report: ask Master Admin to link your Firebase UID, then sign into Crew Room with your linked Firebase account. Other Crew Room menus remain available.');return;
+          }
+          window.open(menu.url, '_blank', 'noopener,noreferrer');
+        }
       };
     });
 
@@ -1579,7 +1679,10 @@
             if(!checkAccess(item)) return;
             const hasChildren = allMenus.some(m => m.parent_id === item.id);
             if (hasChildren) openSubmenu(item);
-            else if (item.url) window.open(item.url, '_blank', 'noopener,noreferrer');
+            else if (item.url) {
+                if(item.url.startsWith('https://blackhorse7315.github.io/ecrew-weather-report/firebase/')&&!currentUser?.ofpSSO&&!currentUser?.weatherSSO){showRestrictedModal('Weather Report: ask Master Admin to link your Firebase UID, then sign into Crew Room with your linked Firebase account. Other Crew Room menus remain available.');return;}
+                window.open(item.url, '_blank', 'noopener,noreferrer');
+            }
         }
       };
     });
@@ -1751,3 +1854,4 @@
   </script>
 </body>
 </html>
+
