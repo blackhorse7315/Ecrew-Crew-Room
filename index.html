@@ -489,7 +489,7 @@
   // The legacy Crew Room database and existing regular user accounts remain unchanged.
   const OFP_MASTER_EMAIL = 'transwisataecrewdatabase@gmail.com';
   const OFP_MASTER_CONFIG = {apiKey:'AIzaSyBiiTUcULMRCM_4FyAX8nSx1Rj1xCdJGSw',authDomain:'ecrew-absensi-183ac.firebaseapp.com',projectId:'ecrew-absensi-183ac',storageBucket:'ecrew-absensi-183ac.firebasestorage.app',messagingSenderId:'1080047836290',appId:'1:1080047836290:web:67ebe58f0156616de1289b',measurementId:'G-VLCZ45QK20'};
-  let ofpSharedAuth = null, ofpSharedSDK = null, ofpAuthReady = null, masterSignInPending = false;
+  let ofpSharedAuth = null, ofpSharedSDK = null, ofpAuthReady = null, masterSignInPending = false, masterSessionRevalidating = false;
   let weatherDb = null, weatherSDK = null, weatherMembershipStop = null, directoryTimer = null, directoryRunning = false, directoryAgain = false;
   async function weatherFirestore() {
       const shared = await sharedOFPAuth();
@@ -609,15 +609,38 @@
   }
   function watchMasterSession() {
       sharedOFPAuth().then(shared => {
-          ofpSharedSDK.onIdTokenChanged(shared, async user => {
+          let sequence=0,retryTimer=0;
+          const check=async user=>{
+              const serial=++sequence;clearTimeout(retryTimer);
               if (masterSignInPending) return;
               if(currentUser?.weatherSSO){if(!user||user.uid!==currentUser.uid||user.isAnonymous)doLogout(false);return;}
               if (!currentUser?.ofpSSO) return;
-              const uid = currentUser.uid;
-              let valid = false;
-              try { valid = await verifiedOFPAdmin(user); } catch (_) {}
-              if (currentUser?.ofpSSO && currentUser.uid === uid && (!valid || user?.uid !== uid || shared.currentUser?.uid !== uid)) doLogout(false);
-          });
+              const uid=currentUser.uid,active=shared.currentUser;
+              if(!active||active.uid!==uid){doLogout(false);return;}
+              let valid=false;
+              try {valid=await verifiedOFPAdmin(active);}
+              catch(error){
+                  if(serial!==sequence||!currentUser?.ofpSSO||currentUser.uid!==uid||masterSignInPending)return;
+                  if(shared.currentUser?.uid!==uid){doLogout(false);return;}
+                  if(['auth/network-request-failed','auth/too-many-requests'].includes(error?.code)){
+                      // Retain the existing session, but lock portal access until verified again.
+                      masterSessionRevalidating=true;
+                      const app=document.getElementById('app');app.inert=true;app.classList.add('hidden');
+                      document.getElementById('loading-screen').classList.remove('hidden');
+                      document.getElementById('loading-text').textContent='Memverifikasi ulang sesi Crew Room…';
+                      document.getElementById('startup-retry').hidden=false;
+                      retryTimer=setTimeout(()=>check(shared.currentUser),2500);
+                      return;
+                  }
+              }
+              if(serial!==sequence||!currentUser?.ofpSSO||currentUser.uid!==uid||masterSignInPending)return;
+              if(!valid||shared.currentUser?.uid!==uid){doLogout(false);return;}
+              if(masterSessionRevalidating){
+                  masterSessionRevalidating=false;document.getElementById('app').inert=false;
+                  history.replaceState({view:'dashboard'},'');showAppDashboard();showDashboard(true);
+              }
+          };
+          ofpSharedSDK.onIdTokenChanged(shared,check);
       }).catch(() => {});
   }
   async function clearSharedOFPLogin() {
@@ -724,6 +747,7 @@
 
   window.addEventListener('popstate', (e) => {
     const state = e.state || { view: 'app_base' };
+    if(masterSessionRevalidating)return;
     
     document.getElementById('modal').classList.add('hidden');
     document.getElementById('users-modal').classList.add('hidden');
@@ -755,6 +779,13 @@
         allowAppExit = false; 
     }
 
+    if (state.view === 'login' && currentUser) {
+       // Back may reach a historical login entry even though the current session is still valid.
+       history.replaceState({view:'dashboard'}, '');
+       showAppDashboard();
+       showDashboard(true);
+       return;
+    }
     if (state.view === 'login') {
        currentView = 'login';
        document.getElementById('login-screen').classList.remove('hidden');
@@ -1292,6 +1323,7 @@
   };
 
   function showAppDashboard() {
+      masterSessionRevalidating=false;document.getElementById('app').inert=false;
       currentView = 'dashboard';
       allowAppExit = false; 
       
@@ -1326,6 +1358,7 @@
   async function doLogout(signOutShared = true) {
       const wasMaster = currentUser?.ofpSSO === true || currentUser?.weatherSSO === true;
       weatherMembershipStop?.();weatherMembershipStop=null;
+      masterSessionRevalidating=false;document.getElementById('app').inert=false;document.getElementById('loading-screen').classList.add('hidden');
       clearSession();
       history.replaceState({ view: 'login' }, ''); 
       document.getElementById('login-screen').classList.remove('hidden');
@@ -1579,6 +1612,17 @@
   }
   document.getElementById('btn-close-restricted').onclick = () => document.getElementById('restricted-modal').classList.add('hidden');
 
+  function openCrewRoomModule(url) {
+    let target=url;
+    try {
+      const u=new URL(url,location.href);
+      if(u.origin==='https://blackhorse7315.github.io'&&/^\/OFP-Helikopter(?:\/(?:index\.html)?)?$/i.test(u.pathname)){
+        u.searchParams.set('fromCrewRoom','1');
+        target=u.href;
+      }
+    } catch (_) {}
+    window.open(target,'_blank','noopener,noreferrer');
+  }
   function showDashboard(fromPopState = false) {
     if (!fromPopState && currentView === 'submenu') {
       history.pushState({ view: 'dashboard' }, '');
@@ -1670,7 +1714,7 @@
           if (menu.url.startsWith('https://blackhorse7315.github.io/ecrew-weather-report/firebase/') && !currentUser?.ofpSSO && !currentUser?.weatherSSO) {
               showRestrictedModal('Weather Report: ask Master Admin to link your Firebase UID, then sign into Crew Room with your linked Firebase account. Other Crew Room menus remain available.');return;
           }
-          window.open(menu.url, '_blank', 'noopener,noreferrer');
+          openCrewRoomModule(menu.url);
         }
       };
     });
@@ -1739,7 +1783,7 @@
             if (hasChildren) openSubmenu(item);
             else if (item.url) {
                 if(item.url.startsWith('https://blackhorse7315.github.io/ecrew-weather-report/firebase/')&&!currentUser?.ofpSSO&&!currentUser?.weatherSSO){showRestrictedModal('Weather Report: ask Master Admin to link your Firebase UID, then sign into Crew Room with your linked Firebase account. Other Crew Room menus remain available.');return;}
-                window.open(item.url, '_blank', 'noopener,noreferrer');
+                openCrewRoomModule(item.url);
             }
         }
       };
