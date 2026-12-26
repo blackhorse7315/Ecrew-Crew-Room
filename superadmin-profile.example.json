@@ -1,0 +1,9 @@
+{
+  "name": "Super Administrator",
+  "email": "superadmin@crew-room.REPLACE_WITH_NEW_PROJECT_ID.invalid",
+  "rank": "-",
+  "position": "General Manager",
+  "rule": "Key Person",
+  "role": "superadmin",
+  "active": true
+}
